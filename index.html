@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pipecat Agent Demo</title>
+    <script src="https://unpkg.com/@daily-co/daily-js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f5f5f5;
+            padding: 20px;
+        }
+        
+        .container {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            padding: 40px;
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        
+        .connect-button {
+            background-color: #007AFF;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            box-shadow: 0 2px 8px rgba(0, 122, 255, 0.3);
+        }
+        
+        .connect-button:hover {
+            background-color: #0062CC;
+        }
+        
+        .connect-button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            font-weight: 500;
+            display: none;
+        }
+        
+        .status.connected {
+            background-color: #E8F5E9;
+            color: #2E7D32;
+            display: block;
+        }
+        
+        .status.connecting {
+            background-color: #FFF8E1;
+            color: #FF8F00;
+            display: block;
+        }
+        
+        .status.error {
+            background-color: #FFEBEE;
+            color: #C62828;
+            display: block;
+        }
+        
+        .disconnect-button {
+            background-color: #FF3B30;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            padding: 12px 30px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: background-color 0.2s;
+        }
+        
+        .disconnect-button:hover {
+            background-color: #D70015;
+        }
+        
+        .instructions {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #F8F9FA;
+            border-radius: 8px;
+            text-align: left;
+        }
+        
+        .instructions h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        
+        .instructions ol {
+            padding-left: 20px;
+        }
+        
+        .instructions li {
+            margin-bottom: 10px;
+            color: #555;
+        }
+        
+        .room-url {
+            font-family: monospace;
+            background-color: #F0F0F0;
+            padding: 5px 10px;
+            border-radius: 4px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Pipecat Agent Demo</h1>
+        <p class="subtitle">Connect to your AI voice assistant</p>
+        
+        <button id="connectButton" class="connect-button">Connect</button>
+        
+        <div id="status" class="status"></div>
+        
+        <div id="audioVisualizer" style="display: none; margin: 20px 0; height: 60px; position: relative;">
+            <div id="agentAudioIndicator" style="position: absolute; top: 0; left: 0; width: 100%; height: 20px; background-color: #E8F5E9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #2E7D32; font-size: 12px;">
+                Agent Audio
+            </div>
+            <div id="agentAudioBar" style="position: absolute; top: 0; left: 0; height: 20px; width: 0%; background-color: #4CAF50; border-radius: 10px; transition: width 0.1s;"></div>
+        </div>
+        
+        <div class="instructions">
+            <h3>How to use:</h3>
+            <ol>
+                <li>Click the "Connect" button below</li>
+                <li>Allow microphone access when prompted</li>
+                <li>Speak naturally to the AI assistant</li>
+                <li>Click "Disconnect" to end the session</li>
+            </ol>
+            <p><strong>Room URL:</strong> <span class="room-url">https://aqlyf.daily.co/Z6WKZVLIqEtsWw2i43bt</span></p>
+        </div>
+    </div>
+    <audio id="agentAudio" autoplay playsinline></audio>
+
+    <script>
+        let call = null;
+        const connectButton = document.getElementById('connectButton');
+        const statusDiv = document.getElementById('status');
+        
+        // Initialize Daily call object with explicit audio settings
+        call = window.DailyIframe.createCallObject({
+            audioSource: true,
+            videoSource: false,
+            subscribeToTracksAutomatically: true,
+            dailyConfig: {
+                experimentalChromeVideoMuteLightOff: true
+            }
+        });
+        
+        // Handle autoplay policies - create audio context on first user interaction
+        let audioContextCreated = false;
+        document.addEventListener('click', async function() {
+            if (!audioContextCreated && call) {
+                try {
+                    // This helps with autoplay policies in some browsers
+                    if (call.audioContext && call.audioContext.state === 'suspended') {
+                        await call.audioContext.resume();
+                        console.log('Audio context resumed');
+                    }
+                } catch (e) {
+                    console.log('Error resuming audio context:', e);
+                }
+                audioContextCreated = true;
+            }
+        }, { once: true });
+        
+        // Ensure we're subscribed to audio from all participants
+        call.on('participant-joined', (event) => {
+            if (event && event.participant && event.participant.session_id) {
+                const localParticipant = call.participants().local;
+                if (localParticipant && localParticipant.session_id && event.participant.session_id !== localParticipant.session_id) {
+                    // This is a remote participant (the agent)
+                    console.log('Agent joined:', event.participant);
+                    call.updateParticipant(event.participant.session_id, {
+                        setAudio: true
+                    });
+                }
+            }
+        });
+        
+        // Handle participant updates to ensure audio remains enabled
+        call.on('participant-updated', (event) => {
+            if (event.participant && event.participant.session_id !== call.participants().local.session_id) {
+                // This is a remote participant (the agent)
+                console.log('Agent updated:', event.participant);
+                // Ensure audio is always enabled for the agent
+                if (!event.participant.audio) {
+                    call.updateParticipant(event.participant.session_id, {
+                        setAudio: true
+                    });
+                }
+            }
+        });
+        
+        // Handle audio track events for better control
+        call.on('track-started', (event) => {
+            if (event.track.kind === 'audio' && event.participant && !event.participant.local) {
+                console.log('Agent audio track started:', event.track);
+                const agentAudioElement = document.getElementById('agentAudio');
+                const mediaStream = new MediaStream();
+                mediaStream.addTrack(event.track);
+                agentAudioElement.srcObject = mediaStream;
+                agentAudioElement.play().catch(e => console.error('Error playing agent audio:', e));
+            }
+        });
+        
+        // Handle audio errors
+        call.on('track-ended', (event) => {
+            if (event.track.kind === 'audio' && event.participant.session_id !== call.participants().local.session_id) {
+                console.log('Agent audio track ended:', event.track);
+            }
+        });
+        
+        // Monitor audio levels for visualization
+        let audioLevelInterval = null;
+        call.on('joined-meeting', () => {
+            // Start monitoring audio levels
+            audioLevelInterval = setInterval(() => {
+                const participants = call.participants();
+                for (const sessionId in participants) {
+                    if (sessionId !== call.participants().local.session_id) {
+                        // This is a remote participant (the agent)
+                        const participant = participants[sessionId];
+                        if (participant.audioLevel !== undefined) {
+                            // Update audio visualization
+                            const audioBar = document.getElementById('agentAudioBar');
+                            if (audioBar) {
+                                // Scale the audio level (0-1) to a percentage width (0-100%)
+                                const widthPercent = Math.min(100, Math.max(0, participant.audioLevel * 100));
+                                audioBar.style.width = widthPercent + '%';
+                            }
+                        }
+                    }
+                }
+            }, 100); // Update every 100ms
+        });
+        
+        call.on('left-meeting', () => {
+            // Stop monitoring audio levels
+            if (audioLevelInterval) {
+                clearInterval(audioLevelInterval);
+                audioLevelInterval = null;
+            }
+            
+            // Reset audio visualization
+            const audioBar = document.getElementById('agentAudioBar');
+            if (audioBar) {
+                audioBar.style.width = '0%';
+            }
+        });
+        
+        // Handle participant updates
+        call.on('participant-updated', (event) => {
+            if (event.participant && event.participant.session_id !== call.participants().local.session_id) {
+                console.log('Agent participant updated:', event.participant);
+            }
+        });
+        
+        // Handle call events
+        call.on('joined-meeting', () => {
+            updateStatus('Connected to the agent! You can now speak.', 'connected');
+            connectButton.textContent = 'Connected';
+            connectButton.disabled = true;
+            
+            // Show audio visualizer
+            document.getElementById('audioVisualizer').style.display = 'block';
+            
+            // Add disconnect button
+            const disconnectButton = document.createElement('button');
+            disconnectButton.className = 'disconnect-button';
+            disconnectButton.textContent = 'Disconnect';
+            disconnectButton.onclick = disconnect;
+            document.querySelector('.container').insertBefore(disconnectButton, statusDiv.nextSibling);
+            
+            // Add audio test button
+            const testAudioButton = document.createElement('button');
+            testAudioButton.className = 'disconnect-button';
+            testAudioButton.textContent = 'Test Audio';
+            testAudioButton.style.backgroundColor = '#007AFF';
+            testAudioButton.style.marginTop = '10px';
+            testAudioButton.onclick = testAudio;
+            document.querySelector('.container').insertBefore(testAudioButton, disconnectButton.nextSibling);
+        });
+        
+        call.on('left-meeting', () => {
+            updateStatus('Disconnected from the agent.', 'connecting');
+            connectButton.textContent = 'Connect';
+            connectButton.disabled = false;
+            
+            // Remove disconnect button if it exists
+            const disconnectButton = document.querySelector('.disconnect-button');
+            if (disconnectButton) {
+                disconnectButton.remove();
+            }
+        });
+        
+        call.on('error', (event) => {
+            updateStatus(`Error: ${event.errorMsg}`, 'error');
+            connectButton.textContent = 'Connect';
+            connectButton.disabled = false;
+        });
+        
+        call.on('camera-error', (event) => {
+            updateStatus(`Microphone error: ${event.errorMsg}`, 'error');
+        });
+        
+        // Connect function
+        async function connect() {
+            try {
+                updateStatus('Connecting to the agent...', 'connecting');
+                connectButton.disabled = true;
+                connectButton.textContent = 'Connecting...';
+                
+                // Handle autoplay policies - resume audio context on user interaction
+                if (call.audioContext) {
+                    await call.audioContext.resume();
+                }
+                
+                // Join the room
+                await call.join({
+                    url: 'https://aqlyf.daily.co/Z6WKZVLIqEtsWw2i43bt',
+                    subscribeToTracksAutomatically: true
+                });
+                
+                // Ensure audio is unmuted after joining
+                await call.setLocalAudio(true);
+            } catch (error) {
+                console.error('Error connecting:', error);
+                updateStatus(`Connection failed: ${error.message}`, 'error');
+                connectButton.disabled = false;
+                connectButton.textContent = 'Connect';
+            }
+        }
+        
+        // Disconnect function
+        async function disconnect() {
+            try {
+                updateStatus('Disconnecting...', 'connecting');
+                await call.leave();
+            } catch (error) {
+                console.error('Error disconnecting:', error);
+                updateStatus(`Disconnection error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Update status message
+        function updateStatus(message, type) {
+            statusDiv.textContent = message;
+            statusDiv.className = 'status ' + type;
+        }
+        
+        // Test audio function
+        async function testAudio() {
+            try {
+                console.log('Testing audio...');
+                // Try to resume audio context
+                if (call.audioContext && call.audioContext.state === 'suspended') {
+                    await call.audioContext.resume();
+                    console.log('Audio context resumed for test');
+                }
+                
+                // Try to ensure audio is enabled for remote participants
+                const participants = call.participants();
+                for (const sessionId in participants) {
+                    const localParticipant = call.participants().local;
+                    if (localParticipant && localParticipant.session_id && sessionId !== localParticipant.session_id) {
+                        console.log('Ensuring audio for participant:', sessionId);
+                        // Update participant to ensure audio is enabled
+                        call.updateParticipant(sessionId, {
+                            setAudio: true
+                        });
+                    }
+                }
+                
+                alert('Audio test completed. Check console for details.');
+            } catch (error) {
+                console.error('Audio test error:', error);
+                alert('Audio test failed. Check console for details.');
+            }
+        }
+        
+        // Event listener for connect button
+        connectButton.addEventListener('click', connect);
+    </script>
+</body>
+</html>
